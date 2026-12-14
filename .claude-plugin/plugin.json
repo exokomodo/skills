@@ -1,0 +1,28 @@
+{
+  "name": "exokomodo-skills",
+  "version": "0.1.0",
+  "description": "Reusable AI agent skills, plugins, and novelties for ExoKomodo (CUJ feature design, AV/Signal audio pipelines, and Ralph).",
+  "author": {
+    "name": "James Orson",
+    "url": "https://github.com/jamesaorson"
+  },
+  "repository": "https://github.com/exokomodo/skills",
+  "keywords": [
+    "cuj",
+    "openspec",
+    "audio",
+    "video",
+    "whisper",
+    "ffmpeg",
+    "signal",
+    "transcription",
+    "documentary",
+    "ralph"
+  ],
+  "skills": [
+    "./skills/cuj-design",
+    "./skills/source-signal-audio",
+    "./skills/audio-documentary",
+    "./skills/ralph"
+  ]
+}

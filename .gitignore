@@ -1,0 +1,14 @@
+.DS_Store
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+exports/
+models/
+scratch/
+*.m4a
+*.wav
+*.aac
+*.mp3
+*.ogg
+*.zip
