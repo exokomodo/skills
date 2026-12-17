@@ -3,9 +3,10 @@
   "version": "0.1.0",
   "description": "Reusable AI agent skills, plugins, and novelties for ExoKomodo (CUJ feature design, AV/Signal audio pipelines, and Ralph).",
   "author": {
-    "name": "James Orson",
-    "url": "https://github.com/jamesaorson"
+    "name": "ExoKomodo",
+    "url": "https://github.com/exokomodo"
   },
+  "license": "MIT-0",
   "repository": "https://github.com/exokomodo/skills",
   "keywords": [
     "cuj",

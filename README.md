@@ -75,4 +75,4 @@ python3 -m unittest discover -s tests/av-ai -v
 
 ## License
 
-Root repository files are licensed under the [MIT License](./LICENSE). Individual skill subdirectories retain their upstream license terms where included (e.g., CC0-1.0 in [`skills/ralph/LICENSE`](./skills/ralph/LICENSE)).
+All code and scripts in this repository are licensed under [MIT No Attribution (MIT-0)](./LICENSE) (`Copyright 2026 ExoKomodo`). Non-code documentation and material are dedicated to the public domain under `CC0-1.0`.
