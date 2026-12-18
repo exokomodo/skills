@@ -60,9 +60,10 @@ class OrganonManifestAndSkillTests(unittest.TestCase):
         root_manifest = json.loads((REPO_ROOT / "plugin.json").read_text(encoding="utf-8"))
         claude_manifest = json.loads((REPO_ROOT / ".claude-plugin" / "plugin.json").read_text(encoding="utf-8"))
 
+        bs = load_bootstrap()
         for manifest in (root_manifest, claude_manifest):
             self.assertEqual(manifest["name"], "exokomodo-skills")
-            self.assertEqual(manifest["version"], "0.2.0")
+            self.assertTrue(bs.version_satisfies(manifest["version"], "0.2.0"))
             self.assertEqual(manifest["license"], "MIT-0")
             self.assertIn("./skills/organon", manifest["skills"])
             self.assertIn("Organon", manifest["description"])

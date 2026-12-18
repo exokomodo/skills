@@ -1,7 +1,7 @@
 {
   "name": "exokomodo-skills",
-  "version": "0.2.0",
-  "description": "Reusable AI agent skills, plugins, and novelties for ExoKomodo (CUJ feature design, AV/Signal audio pipelines, Organon work graphs, and Ralph).",
+  "version": "0.3.0",
+  "description": "Reusable AI agent skills, plugins, and novelties for ExoKomodo (CUJ feature design, AV/Signal audio pipelines, Organon work graphs, Lysis clean-room REA, and Ralph).",
   "author": {
     "name": "ExoKomodo",
     "url": "https://github.com/exokomodo"
@@ -13,6 +13,7 @@
     "./skills/source-signal-audio",
     "./skills/audio-documentary",
     "./skills/ralph",
-    "./skills/organon"
+    "./skills/organon",
+    "./skills/lysis"
   ]
 }
