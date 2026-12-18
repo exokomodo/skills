@@ -95,6 +95,15 @@ Because graph state lives in SQLite WAL rather than volatile conversation memory
 
 Use `graph_checkpoint` before risky refactors and `graph_rollback` (`in_place` or `fork`) if you need to rewind cleanly without losing event history.
 
+## 6. Test Workflow Prompt & Sample Cyclic Graph
+
+To smoke-test Organon end-to-end in its live web visualizer, a companion fixture is shipped at [`examples/demo-workflow.json`](./examples/demo-workflow.json). Send this **Test Graph Prompt** to any agent with the `organon` skill enabled:
+
+> Load the `organon` skill, run `bootstrap.py ensure --print-json`, and submit [`examples/demo-workflow.json`](./examples/demo-workflow.json) (`graph_submit`) in a temporary `--db` (or the current workspace DB), printing `visualizer_url` right away. Walk the full graph lifecycle using Organon (`cli` or MCP):
+> 1. Complete `discover` and `fanout_work`, then call `graph_expand` on `sg_parser` using the `expand` payload from `demo-workflow.json`.
+> 2. Complete `docs_audit` and `sg_parser.impl` (Attempt 1), then intentionally call `node_fail` on `sg_parser.verify` with structured diagnostics so the bounded `on_fail` back-edge triggers (`1/3`) and re-opens `sg_parser.impl`.
+> 3. Re-claim `sg_parser.impl` (Attempt 2), report progress via `node_progress`, complete `sg_parser.impl` and `sg_parser.verify` (`on_pass`), create a `pre-release-gate` checkpoint, and stop at `gate_release` (`waiting_gate`) with the live `visualizer_url` so a human can inspect the cycle loop and click **Approve** before `publish` finishes.
+
 ---
 
 *Documentation license: `CC0-1.0`. Helper scripts under `scripts/` are licensed under `MIT-0` (`Copyright 2026 ExoKomodo`).*

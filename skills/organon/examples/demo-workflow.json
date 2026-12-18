@@ -1,0 +1,212 @@
+{
+  "license": "CC0-1.0",
+  "description": "Self-contained Organon demo workflow illustrating dynamic graph_expand subgraphs, parallel reducer joins, bounded on_fail verification cycles, and a human-in-the-loop gate.",
+  "submit": {
+    "graph_id": "organon-skill-demo",
+    "title": "Organon Demo: Cyclic Verification & HITL Gate",
+    "metadata": {
+      "source": "skills/organon/examples/demo-workflow.json",
+      "kind": "demo"
+    },
+    "state_schema": {
+      "discovered_modules": {
+        "type": "array",
+        "reducer": "set_union",
+        "default": []
+      },
+      "checks_passed": {
+        "type": "integer",
+        "reducer": "counter_add",
+        "default": 0
+      },
+      "module_reports": {
+        "type": "object",
+        "reducer": "merge_map",
+        "conflict": "lww",
+        "default": {}
+      },
+      "release_approved": {
+        "type": "boolean",
+        "reducer": "replace",
+        "default": false
+      }
+    },
+    "default_cycle_budget": 3,
+    "max_total_steps": 100,
+    "nodes": [
+      {
+        "id": "discover",
+        "kind": "task",
+        "title": "Discover Scope & Fixtures",
+        "description": "Inspect workspace target and identify modules to build and verify.",
+        "priority": 10,
+        "acceptance_criteria": [
+          "Enumerate target modules in shared state",
+          "Attach discovery summary artifact"
+        ],
+        "max_retries": 2
+      },
+      {
+        "id": "fanout_work",
+        "kind": "fanout",
+        "title": "Fan Out Parallel Tracks",
+        "description": "Schedule documentation audit alongside dynamic parser verification subgraph.",
+        "priority": 8,
+        "max_retries": 2
+      },
+      {
+        "id": "docs_audit",
+        "kind": "task",
+        "title": "Audit CLI Docs & Schema",
+        "description": "Validate command flags, JSON examples, and public-domain headers.",
+        "priority": 5,
+        "acceptance_criteria": [
+          "All CLI examples parse cleanly",
+          "Record docs report under module_reports"
+        ],
+        "max_retries": 2
+      },
+      {
+        "id": "sg_parser",
+        "kind": "subgraph",
+        "title": "Parser Module (Dynamic Subgraph)",
+        "description": "Expanded after discovery into bounded implement <-> verify cycle.",
+        "priority": 7,
+        "max_retries": 2
+      },
+      {
+        "id": "join_checks",
+        "kind": "join",
+        "title": "Join Verified Tracks",
+        "description": "Synchronize parallel branches before opening the release approval gate.",
+        "inputs": {
+          "auto_complete": true
+        },
+        "priority": 4,
+        "max_retries": 2
+      },
+      {
+        "id": "gate_release",
+        "kind": "gate",
+        "title": "Human Release Sign-Off Gate",
+        "description": "Wait for human approval in the Organon web visualizer before publishing.",
+        "priority": 3,
+        "max_retries": 2
+      },
+      {
+        "id": "publish",
+        "kind": "task",
+        "title": "Finalize & Report Release",
+        "description": "Emit final release manifest after human gate sign-off.",
+        "priority": 2,
+        "acceptance_criteria": [
+          "Verify gate approval state is true",
+          "Attach final release artifact"
+        ],
+        "max_retries": 2
+      }
+    ],
+    "edges": [
+      {
+        "id": "e_discover_fanout",
+        "from": "discover",
+        "to": "fanout_work",
+        "kind": "depends_on"
+      },
+      {
+        "id": "e_fanout_docs",
+        "from": "fanout_work",
+        "to": "docs_audit",
+        "kind": "depends_on"
+      },
+      {
+        "id": "e_fanout_parser",
+        "from": "fanout_work",
+        "to": "sg_parser",
+        "kind": "depends_on"
+      },
+      {
+        "id": "e_docs_join",
+        "from": "docs_audit",
+        "to": "join_checks",
+        "kind": "depends_on"
+      },
+      {
+        "id": "e_parser_join",
+        "from": "sg_parser",
+        "to": "join_checks",
+        "kind": "depends_on"
+      },
+      {
+        "id": "e_join_gate",
+        "from": "join_checks",
+        "to": "gate_release",
+        "kind": "depends_on"
+      },
+      {
+        "id": "e_gate_publish",
+        "from": "gate_release",
+        "to": "publish",
+        "kind": "on_pass"
+      }
+    ]
+  },
+  "expand": {
+    "parent_node_id": "sg_parser",
+    "nodes": [
+      {
+        "id": "sg_parser.impl",
+        "kind": "task",
+        "title": "Implement Token Parser",
+        "description": "Write parser logic and unit tests for strict mode edge cases.",
+        "priority": 9,
+        "acceptance_criteria": [
+          "Parser handles empty quoted keys cleanly",
+          "All parser unit tests pass"
+        ],
+        "max_retries": 4
+      },
+      {
+        "id": "sg_parser.verify",
+        "kind": "verification",
+        "title": "Run Verification & Edge Cases",
+        "description": "Verify parser output against regression vectors; routes back on failure.",
+        "priority": 8,
+        "acceptance_criteria": [
+          "100% conformance vector parity",
+          "Zero lint or race warnings"
+        ],
+        "max_retries": 4
+      }
+    ],
+    "edges": [
+      {
+        "id": "e_fanout_impl",
+        "from": "fanout_work",
+        "to": "sg_parser.impl",
+        "kind": "depends_on"
+      },
+      {
+        "id": "e_impl_verify",
+        "from": "sg_parser.impl",
+        "to": "sg_parser.verify",
+        "kind": "depends_on"
+      },
+      {
+        "id": "e_verify_retry",
+        "from": "sg_parser.verify",
+        "to": "sg_parser.impl",
+        "kind": "on_fail",
+        "max_traversals": 3
+      }
+    ],
+    "wire_exit_to": [
+      {
+        "id": "e_verify_join",
+        "from": "sg_parser.verify",
+        "to": "join_checks",
+        "kind": "on_pass"
+      }
+    ]
+  }
+}

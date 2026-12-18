@@ -106,9 +106,23 @@ class OrganonManifestAndSkillTests(unittest.TestCase):
             "writes_state",
             "organon://runs",
             "organon://runs/{run_id}/summary",
+            "examples/demo-workflow.json",
+            "Test Workflow Prompt",
         ]
         for snippet in required_snippets:
             self.assertIn(snippet, text, f"SKILL.md missing required section/token: {snippet}")
+
+    def test_demo_workflow_example_is_valid_cyclic_graph(self) -> None:
+        demo_path = SKILL_DIR / "examples" / "demo-workflow.json"
+        self.assertTrue(demo_path.is_file(), f"Missing {demo_path}")
+        demo = json.loads(demo_path.read_text(encoding="utf-8"))
+        submit = demo["submit"]
+        expand = demo["expand"]
+        self.assertEqual(submit["graph_id"], "organon-skill-demo")
+        node_ids = {n["id"] for n in submit["nodes"]}
+        self.assertTrue({"discover", "fanout_work", "sg_parser", "join_checks", "gate_release", "publish"}.issubset(node_ids))
+        self.assertEqual(expand["parent_node_id"], "sg_parser")
+        self.assertTrue(any(e["kind"] == "on_fail" and e["max_traversals"] >= 1 for e in expand["edges"]))
 
 
 class SemVerTests(unittest.TestCase):
