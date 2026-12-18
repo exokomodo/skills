@@ -106,11 +106,30 @@ class OrganonManifestAndSkillTests(unittest.TestCase):
             "writes_state",
             "organon://runs",
             "organon://runs/{run_id}/summary",
+            "locked_topology",
+            "ERR_TOPOLOGY_LOCKED",
+            "validators",
+            "--allow-local-validators",
+            "--file",
+            "examples/locked-validated-workflow.json",
             "examples/demo-workflow.json",
             "Test Workflow Prompt",
         ]
         for snippet in required_snippets:
             self.assertIn(snippet, text, f"SKILL.md missing required section/token: {snippet}")
+
+    def test_locked_validated_workflow_example_schema(self) -> None:
+        locked_path = SKILL_DIR / "examples" / "locked-validated-workflow.json"
+        self.assertTrue(locked_path.is_file(), f"Missing {locked_path}")
+        payload = json.loads(locked_path.read_text(encoding="utf-8"))
+        self.assertTrue(payload["locked_topology"])
+        self.assertEqual(payload["metadata"]["license"], "CC0-1.0")
+        verify_nodes = [n for n in payload["nodes"] if n["id"] == "verify"]
+        self.assertEqual(len(verify_nodes), 1)
+        validator_kinds = {v["kind"] for v in verify_nodes[0]["validators"]}
+        self.assertEqual(validator_kinds, {"command", "shell", "file_exists", "file_contains"})
+        self.assertTrue(any(e["kind"] == "on_fail" and e["max_traversals"] >= 1 for e in payload["edges"]))
+        self.assertTrue(any(n["kind"] == "gate" for n in payload["nodes"]))
 
     def test_demo_workflow_example_is_valid_cyclic_graph(self) -> None:
         demo_path = SKILL_DIR / "examples" / "demo-workflow.json"
@@ -480,6 +499,64 @@ class BootstrapCLITests(unittest.TestCase):
             )
             self.assertIn("cli graph_status", out["cli_fallback_example"])
             self.assertIn("--db /tmp/organon/state.db", out["cli_fallback_example"])
+            self.assertFalse(out["allow_local_validators"])
+
+    def test_ensure_allow_local_validators_propagates_to_hub_and_mcp_config(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="organon_ensure_val_") as tmp:
+            tmp_path = Path(tmp)
+            install_dir = tmp_path / "bin"
+            install_dir.mkdir()
+            fake_bin = install_dir / "organon"
+            fake_bin.write_text("#!/bin/sh\n", encoding="utf-8")
+            hub_calls: list[list[str]] = []
+
+            def fake_run(argv, env, cwd, timeout):
+                if argv[1:] == ["version", "--json"]:
+                    return self.bs.CommandResult(0, json.dumps({"version": "0.1.0-dev"}), "")
+                if argv[1:3] == ["hub", "ensure"]:
+                    hub_calls.append(list(argv))
+                    return self.bs.CommandResult(
+                        0,
+                        json.dumps(
+                            {
+                                "pid": 5252,
+                                "port": 7742,
+                                "base_url": "http://127.0.0.1:7742",
+                                "visualizer_url": "http://127.0.0.1:7742/?token=secret456",
+                                "db_path": "/tmp/organon/state.db",
+                                "reused": False,
+                            }
+                        ),
+                        "",
+                    )
+                return self.bs.CommandResult(1, "", f"unexpected: {argv}")
+
+            rt = self.bs.Runtime(
+                env={"PATH": str(install_dir)},
+                home=tmp_path,
+                cwd=tmp_path,
+                sys_platform="darwin",
+                machine="arm64",
+                which=lambda cmd, path=None: str(fake_bin) if cmd == "organon" else None,
+                run_cmd=fake_run,
+                install_dir=install_dir,
+            )
+
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                rc = self.bs.main(
+                    ["ensure", "--print-json", "--allow-local-validators", "--db", "/tmp/organon/state.db"],
+                    rt=rt,
+                )
+            self.assertEqual(rc, 0)
+            out = json.loads(buf.getvalue())
+            self.assertTrue(out["allow_local_validators"])
+            self.assertEqual(len(hub_calls), 1)
+            self.assertIn("--allow-local-validators", hub_calls[0])
+            self.assertEqual(
+                out["mcp_config"]["args"],
+                ["mcp", "--db", "/tmp/organon/state.db", "--ui", "--allow-local-validators"],
+            )
 
 
 if __name__ == "__main__":

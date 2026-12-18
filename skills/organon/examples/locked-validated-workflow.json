@@ -1,0 +1,126 @@
+{
+  "graph_id": "organon-locked-validated-example",
+  "title": "Upfront Locked Graph with Machine-Enforced Validators",
+  "locked_topology": true,
+  "metadata": {
+    "license": "CC0-1.0",
+    "source": "skills/organon/examples/locked-validated-workflow.json",
+    "description": "Direct GraphSubmitRequest illustrating immutable upfront topology (locked_topology: true), machine-enforced node validators (command, shell, file_exists, file_contains), bounded on_fail retries, and gate escalation."
+  },
+  "state_schema": {
+    "last_build_status": {
+      "type": "string",
+      "reducer": "replace",
+      "default": "pending"
+    },
+    "checks_passed": {
+      "type": "integer",
+      "reducer": "counter_add",
+      "default": 0
+    }
+  },
+  "default_cycle_budget": 3,
+  "max_total_steps": 50,
+  "nodes": [
+    {
+      "id": "impl",
+      "kind": "task",
+      "title": "Implement Target Change",
+      "description": "Edit code and produce build artifacts required by the downstream verification node.",
+      "priority": 10,
+      "acceptance_criteria": [
+        "Implement requested code change",
+        "Produce verification output artifact"
+      ],
+      "max_retries": 4
+    },
+    {
+      "id": "verify",
+      "kind": "verification",
+      "title": "Run Machine-Enforced Code Checks",
+      "description": "Executes local command, shell, and file validators when --allow-local-validators is enabled.",
+      "priority": 8,
+      "acceptance_criteria": [
+        "All automated test and lint checks pass",
+        "Expected artifact exists with required content"
+      ],
+      "validators": [
+        {
+          "name": "unit_tests",
+          "kind": "command",
+          "command": "go",
+          "args": ["test", "./..."],
+          "timeout_seconds": 120
+        },
+        {
+          "name": "static_vet",
+          "kind": "shell",
+          "command": "go vet ./...",
+          "timeout_seconds": 60
+        },
+        {
+          "name": "report_exists",
+          "kind": "file_exists",
+          "path": "dist/verify-report.txt"
+        },
+        {
+          "name": "report_marker",
+          "kind": "file_contains",
+          "path": "dist/verify-report.txt",
+          "contains": "STATUS=PASS"
+        }
+      ],
+      "max_retries": 4
+    },
+    {
+      "id": "escalate",
+      "kind": "gate",
+      "title": "Human Review After Cycle Budget Exhaustion",
+      "description": "Opens if local validators continue failing after max_traversals retries.",
+      "priority": 5,
+      "max_retries": 2
+    },
+    {
+      "id": "publish",
+      "kind": "task",
+      "title": "Finalize Verified Delivery",
+      "description": "Complete delivery after verify passes or human operator resolves escalation.",
+      "priority": 3,
+      "max_retries": 2
+    }
+  ],
+  "edges": [
+    {
+      "id": "e_impl_verify",
+      "from": "impl",
+      "to": "verify",
+      "kind": "depends_on"
+    },
+    {
+      "id": "e_verify_retry",
+      "from": "verify",
+      "to": "impl",
+      "kind": "on_fail",
+      "max_traversals": 3
+    },
+    {
+      "id": "e_verify_escalate",
+      "from": "verify",
+      "to": "escalate",
+      "kind": "on_fail",
+      "condition": "edge.budget_exhausted == true"
+    },
+    {
+      "id": "e_verify_publish",
+      "from": "verify",
+      "to": "publish",
+      "kind": "on_pass"
+    },
+    {
+      "id": "e_escalate_publish",
+      "from": "escalate",
+      "to": "publish",
+      "kind": "on_pass"
+    }
+  ]
+}

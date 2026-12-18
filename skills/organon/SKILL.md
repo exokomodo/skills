@@ -16,6 +16,8 @@ Before starting any multi-step workflow, ensure the `organon` binary and local v
 
 ```bash
 python3 <skill_dir>/scripts/bootstrap.py ensure --print-json
+# Pass --allow-local-validators to opt into local code-check validator execution:
+python3 <skill_dir>/scripts/bootstrap.py ensure --allow-local-validators --print-json
 ```
 
 To inspect your environment without installing binaries or launching a hub daemon:
@@ -67,6 +69,7 @@ Every agent using Organon MUST follow these five rules without exception:
    - **Never claim `passed` when checks fail!** Call `node_fail` with structured `error_summary`, `failure_class`, `diagnostics`, and `failing_criteria` so Organon routes the failure across the bounded `on_fail` cycle with preserved attempt history.
 4. **Expand Dynamically After Discovery (`graph_expand` + `state_schema`):**
    Start unknown-scope tasks with a discovery `subgraph` or `task` node. Once discovery reveals the real modules, files, or issues, call `graph_expand` (with `expected_revision`) to materialize concrete per-module/per-issue subgraphs and declare typed `state_schema` reducers (`append`, `set_union`, `merge_map`, `counter_add`, `last_write_versioned`, `replace`, `max`, `min`) before parallel workers claim branches.
+   *(Exception: when a run has `locked_topology: true`, follow the pre-submitted topology strictly—do not call `graph_expand` or `graph_patch`, which reject with `ERR_TOPOLOGY_LOCKED`.)*
 5. **Never Self-Approve Human Gates (`gate_resolve`):**
    When a `gate` node activates or a run enters `waiting_gate`, stop advancing downstream work, present the `visualizer_url` and gate prompt/artifacts to the user, and wait. **Never call `gate_resolve` without explicit human approval.**
 
@@ -95,7 +98,34 @@ Because graph state lives in SQLite WAL rather than volatile conversation memory
 
 Use `graph_checkpoint` before risky refactors and `graph_rollback` (`in_place` or `fork`) if you need to rewind cleanly without losing event history.
 
-## 6. Test Workflow Prompt & Sample Cyclic Graph
+## 6. Upfront Locked Graphs & Code-Check Validators
+
+Humans or outer orchestrators can pre-author a deterministic workflow JSON file, lock its topology, and gate node completion on machine-enforced local checks before handing `run_id` to an AI worker. See the ready-to-submit example at [`examples/locked-validated-workflow.json`](./examples/locked-validated-workflow.json).
+
+1. **Submit a Locked Graph Upfront (`--file` / `-f`):**
+   Set `"locked_topology": true` in your `GraphSubmitRequest` JSON so `graph_expand` and `graph_patch` return `ERR_TOPOLOGY_LOCKED` (`403`), preventing agents from deleting checks, loosening cycle budgets, or altering gates:
+
+   ```bash
+   organon hub ensure --allow-local-validators --json
+   organon cli graph_submit --file <skill_dir>/examples/locked-validated-workflow.json
+   ```
+
+2. **Gate Nodes with Machine-Enforced `validators`:**
+   Any `task` or `verification` node may declare `"validators": [...]` using four built-in check kinds (plus `work_dir` and `timeout_seconds`, max `300`s, 64 KB stdout/stderr capture):
+   - `"command"` (`command`, `args[]` without a shell)
+   - `"shell"` (`sh -c <command>` / `cmd /C` on Windows)
+   - `"file_exists"` (`path` is a regular file)
+   - `"file_contains"` (`path` contains substring `contains`)
+
+3. **Enable Enforcement with `--allow-local-validators`:**
+   Pass `--allow-local-validators` to `bootstrap.py ensure --allow-local-validators --print-json`, `organon mcp --ui --allow-local-validators`, `organon hub ensure --allow-local-validators`, `organon serve --allow-local-validators`, or `organon cli node_complete --allow-local-validators`.
+   When enabled, `node_complete` runs every declared validator outside the SQLite write lock before marking the node `passed`. If any check fails, `node_complete` rejects `passed` and routes automatically through `node_fail` (`failure_class: "validator_failed"` with full `validator_results` stdout/stderr/exit codes), firing any bounded `on_fail` back-edge or escalating to a human `gate`.
+
+4. **Prompt for Attached Locked Execution:**
+
+   > Attach to Organon run `<run_id>` (DB: `<db_path>`, locked topology enabled). Loop `graph_next_work` -> `node_claim` -> `node_progress` -> `node_complete`/`node_fail` strictly along the pre-submitted graph until the run completes or stops at an open human `gate`.
+
+## 7. Test Workflow Prompt & Sample Cyclic Graph
 
 To smoke-test Organon end-to-end in its live web visualizer, a companion fixture is shipped at [`examples/demo-workflow.json`](./examples/demo-workflow.json). Send this **Test Graph Prompt** to any agent with the `organon` skill enabled:
 

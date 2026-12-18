@@ -809,10 +809,13 @@ def _run_organon_hub_ensure(
     binary_path: Path,
     rt: Runtime,
     db_path: str | None = None,
+    allow_local_validators: bool = False,
 ) -> tuple[str | None, str | None]:
     argv = [str(binary_path), "hub", "ensure"]
     if db_path:
         argv.extend(["--db", db_path])
+    if allow_local_validators:
+        argv.append("--allow-local-validators")
     argv.append("--json")
     res = rt.run_cmd(argv, rt.env, rt.cwd, 30.0)
     if res.returncode != 0:
@@ -846,12 +849,18 @@ def _run_organon_doctor(
         return None
 
 
-def build_mcp_config(binary_path: Path, db_path: str | None) -> dict[str, Any]:
+def build_mcp_config(
+    binary_path: Path,
+    db_path: str | None,
+    allow_local_validators: bool = False,
+) -> dict[str, Any]:
     """Construct the ready-to-paste MCP server configuration object."""
     args = ["mcp"]
     if db_path:
         args.extend(["--db", db_path])
     args.append("--ui")
+    if allow_local_validators:
+        args.append("--allow-local-validators")
     return {
         "command": str(binary_path),
         "args": args,
@@ -869,6 +878,7 @@ def ensure_organon(
     *,
     db_path: str | None = None,
     no_hub: bool = False,
+    allow_local_validators: bool = False,
     min_version: str = MIN_VERSION,
     tag: str | None = None,
 ) -> dict[str, Any]:
@@ -893,6 +903,7 @@ def ensure_organon(
             installed.path,
             runtime,
             db_path=db_path,
+            allow_local_validators=allow_local_validators,
         )
 
     return {
@@ -901,7 +912,12 @@ def ensure_organon(
         "install_method": installed.install_method,
         "db_path": resolved_db,
         "visualizer_url": visualizer_url,
-        "mcp_config": build_mcp_config(installed.path, resolved_db),
+        "allow_local_validators": allow_local_validators,
+        "mcp_config": build_mcp_config(
+            installed.path,
+            resolved_db,
+            allow_local_validators=allow_local_validators,
+        ),
         "cli_fallback_example": build_cli_fallback_example(
             installed.path,
             resolved_db,
@@ -1028,6 +1044,11 @@ def build_parser() -> argparse.ArgumentParser:
     p_ensure.add_argument("--print-json", action="store_true", help="Emit structured JSON output to stdout.")
     p_ensure.add_argument("--db", default=None, help="Override SQLite database path.")
     p_ensure.add_argument("--no-hub", action="store_true", help="Skip launching or attaching to the local hub daemon.")
+    p_ensure.add_argument(
+        "--allow-local-validators",
+        action="store_true",
+        help="Forward --allow-local-validators to `hub ensure` and emitted MCP config args.",
+    )
     p_ensure.add_argument("--min-version", default=MIN_VERSION, help=f"Minimum SemVer required (default: {MIN_VERSION}).")
     p_ensure.add_argument("--tag", default=None, help="Pin Go module ref or GitHub Release tag (e.g., v0.1.0).")
 
@@ -1057,6 +1078,7 @@ def main(argv: list[str] | None = None, rt: Runtime | None = None) -> int:
                 rt,
                 db_path=args.db,
                 no_hub=args.no_hub,
+                allow_local_validators=args.allow_local_validators,
                 min_version=args.min_version,
                 tag=args.tag,
             )
